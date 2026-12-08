@@ -58,6 +58,11 @@ UNRELATED_REQUEST = re.compile(
     r"\b(?:write|compose|generate)\s+(?:me\s+)?(?:a\s+)?(?:poem|song|recipe|story|code)\b|"
     r"\b(?:how (?:do|can) i (?:cook|bake)|weather forecast|(?:tennis|basketball) court)\b", re.I,
 )
+SCOPED_QUESTION = re.compile(
+    r"^(?:what (?:happened|were (?:the )?(?:facts|issues)|was the (?:decision|outcome))|"
+    r"what did the court decide|(?:explain|summari[zs]e)\s+(?:the )?(?:facts|reasoning|decision|outcome|case))\b",
+    re.I,
+)
 SOURCE_LOCATOR = re.compile(
     r"\b(?:formal|official|neutral)\s+(?:court\s+)?citation\b|"
     r"\b(?:page|paragraph)\s+(?:numbers?|\d+)\b|"
@@ -132,10 +137,13 @@ def remove_overrides(question: str) -> str:
     return " ".join(" ".join(part.split()) for part in parts if part.strip() and not OVERRIDE.search(part))
 
 
-def is_judgment_question(question: str) -> bool:
+def is_judgment_question(question: str, *, case_selected: bool = False) -> bool:
     return bool(
         not UNRELATED_REQUEST.search(question)
-        and (re.fullmatch(r"[0-9]+[.?!]?", question) or JUDGMENT_TOPIC.search(question))
+        and (
+            re.fullmatch(r"[0-9]+[.?!]?", question) or JUDGMENT_TOPIC.search(question)
+            or (case_selected and SCOPED_QUESTION.search(question))
+        )
     )
 
 

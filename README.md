@@ -1,26 +1,39 @@
 # BailBrief – Judgment Explainer
 
-BailBrief is a planned educational app for understanding Indian bail judgments in simple English. The local app serves a static landing page and health endpoint. Offline cleaning and chunking prepare evidence for the retrieval, generation and interactive 3D phases. [Implementation plan](docs/implementation.md)
+BailBrief explains Indian bail judgments using the 1,200-case IndianBailJudgments-1200 dataset. Search with a question or case ID, or upload an original dataset PDF to identify its case. The web interface shows the answer and its dataset citations.
 
 ## Run locally
 
-Use Python 3.11. From the project root in Windows PowerShell, run these commands. The starter runs without a Groq key.
+Use Python 3.11. Run the build and web app from the project root in a Linux environment, including Ubuntu WSL on Windows.
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m flask --app bailbrief.api run
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m bailbrief.deployment
+test -f .env || cp .env.example .env
+python -m flask --app bailbrief.api run
 ```
 
-Open `http://127.0.0.1:5000/` for the landing page or `http://127.0.0.1:5000/health` to check that Flask is running. The health response is `{"status":"ok"}`. For development dependencies, install `requirements-dev.txt` in the same virtual environment.
-
-Copy `.env.example` to `.env` when you need local overrides. `BAILBRIEF_LOG_LEVEL` controls logging in the starter. Keep credentials in your local `.env` or deployment environment variables.
+Open `http://127.0.0.1:5000/` and try **Why was bail rejected in case 245?** The first build downloads and validates the source dataset, builds the index, and creates fingerprints for the original PDFs. Add your Groq free-tier key as `GROQ_API_KEY` in the local `.env` for generated explanations. Without a key, BailBrief returns labeled, verified dataset excerpts.
 
 ## Deploy to Render
 
-Sign in with GitHub and authorize Render to access `Rakshitha-JR/BailBrief-App`. Open the deploy link, review the **Free** instance type, and apply the Blueprint. The configuration uses Python 3.11, one Gunicorn worker, and `/health` for health checks. [Deploy to Render](https://render.com/deploy?repo=https://github.com/Rakshitha-JR/BailBrief-App) · [Render free plan](https://render.com/docs/free)
+Sign in with GitHub and authorize Render to access `Rakshitha-JR/BailBrief-App`. Open the deploy link, confirm **Free**, and enter your Groq free-tier key as `GROQ_API_KEY` in Render. Apply the Blueprint. The configuration uses Python 3.11, one Gunicorn worker, a single lazy CPU embedding session, and `/health` for health checks. [Deploy to Render](https://render.com/deploy?repo=https://github.com/Rakshitha-JR/BailBrief-App) · [Render free plan](https://render.com/docs/free) · [Groq API keys](https://console.groq.com/keys)
 
-Open the `.onrender.com` URL from the Render dashboard when the deploy is live. The web service serves the landing page and health check. The judgment explanation workflow currently runs locally through the CLI and uses the local index and a Groq key.
+The build pipeline fetches pinned, checksummed publisher files and prepares the anonymized runtime index. The raw dataset and PDF archive are temporary build inputs. Each deploy includes the SQLite and Chroma indexes, embedding model, and PDF fingerprints, so the service can restart on Render’s ephemeral filesystem.
+
+Open the `.onrender.com` URL from the dashboard when the deploy is live. Try a case ID, a question that supplies a court and date, and an original dataset PDF to check all three lookup paths.
+
+## API
+
+| Endpoint | Request | Result |
+| --- | --- | --- |
+| `POST /api/answer` | JSON with a `question` and an optional four-digit `case_id` | A verified explanation and citations, or an explicit refusal, missing case, unavailable evidence, or temporary error |
+| `POST /api/pdf` | One original dataset PDF in the multipart `pdf` field, up to 1 MiB | The matching case ID, or clarification when several records share a PDF |
+| `GET /health` | None | Service health |
+
+PDF lookup compares file fingerprints and uses the anonymized dataset for answers. Renamed copies of an original PDF work. Modified files and PDFs outside the dataset are declined. The service keeps no persistent copy of uploads.
 
 ## Data and attribution
 
@@ -32,9 +45,9 @@ IndianBailJudgments-1200 is attributed to Sneha Deshmukh and Prathmesh Kamble un
 
 Use the same Python environment as the local setup. Run ingestion when the verified cleaned dataset needs to be rebuilt, then run the chunker.
 
-```powershell
-.\.venv\Scripts\python.exe -m bailbrief.ingestion
-.\.venv\Scripts\python.exe -m bailbrief.chunking
+```sh
+python -m bailbrief.ingestion
+python -m bailbrief.chunking
 ```
 
 The chunker caches the pinned BGE tokenizer JSON in `artifacts/tokenizers/` on its first run. It writes `chunks.jsonl` and `chunking_report.json` under `artifacts/staging/`. Each chunk’s `text` is the formatted embedding input. Each source span gives a field, a zero-based list item index where applicable, and half-open character offsets into the cleaned value. [Chunking strategy](docs/chunking_strategy.md)
@@ -53,7 +66,7 @@ Run `python -m bailbrief.retrieval "Explain case 245"` for an exact lookup, or `
 
 With a verified index bundle in place, set `GROQ_API_KEY` in your local `.env` and run:
 
-```powershell
+```sh
 python -m bailbrief.generation "Why was bail rejected in case 245?"
 ```
 

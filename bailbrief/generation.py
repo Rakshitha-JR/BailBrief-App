@@ -311,10 +311,13 @@ def retry_delay(headers) -> float:
 class Explainer:
     """Connect private retrieval to Groq and return only validated explanations."""
 
-    def __init__(self, retriever: Retriever, settings: Settings, client: Groq | None = None):
+    def __init__(
+        self, retriever: Retriever, settings: Settings, client: Groq | None = None, *, evidence_only: bool = False
+    ):
         self.retriever, self.settings = retriever, settings
         self.client = client
         self.owns_client = client is None
+        self.evidence_only = evidence_only
         self.client_lock = Lock()
         self.in_flight = BoundedSemaphore(settings.max_in_flight)
 
@@ -382,7 +385,7 @@ class Explainer:
                 raise GenerationUnavailable("invalid_draft_json") from None
         raise GenerationUnavailable("groq_request_failed")
 
-    def explain(self, question: str) -> dict:
+    def explain(self, question: str, *, case_id: str | None = None) -> dict:
         deadline = perf_counter() + self.settings.timeout
         try:
             question = normalize_question(question)
@@ -393,7 +396,7 @@ class Explainer:
         question = remove_overrides(question)
         if not question:
             return answer_response("clarification_needed", "Ask an educational question about a recorded bail judgment.")
-        if not is_judgment_question(question):
+        if not is_judgment_question(question, case_selected=case_id is not None):
             return answer_response("declined", "Ask an educational question about an Indian bail judgment.")
         try:
             ids = case_ids(question)
@@ -401,8 +404,12 @@ class Explainer:
             return answer_response("invalid_input", str(error))
         if len(ids) > 1:
             return answer_response("clarification_needed", "Choose one case ID to look up.")
+        if case_id is not None and (
+            not isinstance(case_id, str) or not re.fullmatch(r"[0-9]{4}", case_id) or (ids and case_id not in ids)
+        ):
+            return answer_response("invalid_input", "The requested case ID differs from the selected case.")
         intent = question_intent(question)
-        requested_id = next(iter(ids), None)
+        requested_id = case_id or next(iter(ids), None)
         lookup = f"case {requested_id}. {intent.provider_question}" if requested_id else question
         if not self.in_flight.acquire(blocking=False):
             return answer_response("temporarily_unavailable", "Judgment explanation is temporarily unavailable.")
@@ -426,8 +433,12 @@ class Explainer:
             payload, selected = model_payload(reference["case_id"], intent, excerpts)
             if not selected:
                 return answer_response("information_unavailable", "The requested information is unavailable in the retrieved evidence.", reference)
+            if self.evidence_only and not self.settings.api_key and self.client is None:
+                draft = evidence_draft(reference["case_id"], intent, selected)
+                answer = validate_draft(draft, reference, intent, selected)
+                return {**answer, "answer_mode": "evidence"}
             draft = self._request(payload, deadline)
-            return validate_draft(draft, reference, intent, selected)
+            return {**validate_draft(draft, reference, intent, selected), "answer_mode": "groq"}
         except GenerationUnavailable as error:
             LOGGER.info("Generation unavailable (%s)", error)
             return answer_response("temporarily_unavailable", "Judgment explanation is temporarily unavailable.", reference)
@@ -436,6 +447,26 @@ class Explainer:
             return answer_response("temporarily_unavailable", "Verified case evidence is temporarily unavailable.")
         finally:
             self.in_flight.release()
+
+
+def evidence_draft(case_id: str, intent: Intent, excerpts: list[Excerpt]) -> dict:
+    """Select verified source wording when the web service has no Groq key."""
+    draft = {"case_id": case_id, "bail_outcome": None}
+    for section in ANSWER_SECTIONS:
+        claims = []
+        if section in intent.sections:
+            for excerpt in excerpts:
+                if excerpt.field not in SECTION_SOURCES[section] or excerpt.field == "bail_outcome":
+                    continue
+                claims.append({
+                    "text": excerpt.text,
+                    "support": [{"chunk_id": excerpt.chunk_id, "quote": excerpt.text}],
+                })
+                if len(claims) == 2:
+                    break
+        status = "supported" if claims else "unavailable" if section in intent.sections else "not_requested"
+        draft[section] = {"status": status, "claims": claims}
+    return draft
 
 
 def main() -> int:

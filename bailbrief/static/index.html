@@ -3,15 +3,75 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#14352c">
     <title>BailBrief – Judgment Explainer</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap">
     <link rel="stylesheet" href="/static/styles.css">
+    <script type="module" src="/static/app.js"></script>
+    <script type="module" src="/static/scene.js"></script>
   </head>
   <body>
-    <header><p>BailBrief</p></header>
+    <header class="site-header">
+      <a class="brand" href="/">Bail<span>Brief</span></a>
+      <a class="header-link" href="#search">Find a judgment <span aria-hidden="true">↘</span></a>
+    </header>
     <main>
-      <h1>Justice without the jargon.</h1>
-      <p>Judgment search will be available once retrieval is connected.</p>
+      <section class="hero" aria-labelledby="headline">
+        <div class="hero-copy">
+          <p class="eyebrow">Indian bail judgments</p>
+          <h1 id="headline">Justice without<br> the <em>jargon.</em></h1>
+          <p>Ask what happened, how the court reasoned, and why it granted or rejected bail.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <canvas id="scale-fallback"></canvas>
+          <canvas id="scale-scene" hidden></canvas>
+        </div>
+      </section>
+
+      <section class="workspace" id="search" aria-labelledby="search-title">
+        <h2 id="search-title">Find a judgment</h2>
+        <form id="question-form">
+          <label for="question">Ask a question or enter a dataset case ID</label>
+          <div class="search-row">
+            <input id="question" type="text" name="question" maxlength="2000" required
+              placeholder="Why was bail rejected in case 245?" autocomplete="off">
+            <button id="search-button" type="submit">Explain judgment <span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+        <div class="examples" aria-label="Example questions">
+          <button type="button" data-question="Explain case 245. What happened and why was bail rejected?">Why was bail rejected in case 245?</button>
+          <button type="button" data-question="What was the bail decision in case 6?">What was the decision in case 6?</button>
+          <button type="button" data-question="Explain case 1.">Summarize case 1</button>
+          <button type="button" data-question="Explain the Gauhati High Court bail decision dated 2011-07-27.">Find a judgment by court and date</button>
+        </div>
+
+        <form id="pdf-form" class="pdf-form" enctype="multipart/form-data">
+          <div>
+            <label for="pdf">Use a dataset PDF</label>
+            <p id="pdf-hint">Upload an original IndianBailJudgments-1200 PDF up to 1 MiB to find its case.</p>
+          </div>
+          <div class="pdf-controls">
+            <input id="pdf" type="file" name="pdf" accept=".pdf,application/pdf" required aria-describedby="pdf-hint">
+            <button id="pdf-button" type="submit">Match PDF</button>
+          </div>
+        </form>
+        <div class="status-row">
+          <p id="pdf-status" role="status"></p>
+          <button id="clear-pdf" type="button" hidden>Clear selected case</button>
+        </div>
+        <p id="search-status" role="status"></p>
+      </section>
+
+      <section class="results" id="results" aria-labelledby="result-title" hidden>
+        <p class="eyebrow" id="answer-mode"></p>
+        <h2 id="result-title" tabindex="-1"></h2>
+        <p id="case-meta" class="case-meta"></p>
+        <div id="result-sections" class="result-sections"></div>
+      </section>
     </main>
-    <footer><p>For educational and informational purposes only. Not legal advice.</p></footer>
+    <footer class="site-footer">
+      <p>For educational and informational purposes only. Not legal advice.</p>
+      <a href="https://huggingface.co/datasets/SnehaDeshmukh/IndianBailJudgments-1200">IndianBailJudgments-1200</a>
+    </footer>
   </body>
 </html>
