@@ -16,6 +16,12 @@ Open `http://127.0.0.1:5000/` for the landing page or `http://127.0.0.1:5000/hea
 
 Copy `.env.example` to `.env` when you need local overrides. `BAILBRIEF_LOG_LEVEL` controls logging in the starter. Keep credentials in your local `.env` or deployment environment variables.
 
+## Deploy to Render
+
+Sign in with GitHub and authorize Render to access `Rakshitha-JR/BailBrief-App`. Open the deploy link, review the **Free** instance type, and apply the Blueprint. The configuration uses Python 3.11, one Gunicorn worker, and `/health` for health checks. [Deploy to Render](https://render.com/deploy?repo=https://github.com/Rakshitha-JR/BailBrief-App) · [Render free plan](https://render.com/docs/free)
+
+Open the `.onrender.com` URL from the Render dashboard when the deploy is live. The web service serves the landing page and health check. The judgment explanation workflow currently runs locally through the CLI and uses the local index and a Groq key.
+
 ## Data and attribution
 
 The original JSON and CSV in `data/` contain 1,200 unique case IDs. The implementation plan uses the JSON as typed input and the CSV to cross-check the fields and IDs. The local `data/` directory, generated `artifacts/`, logs and `.env` are Git-ignored. Only verified anonymized artifacts are intended for deployment. [Verified dataset schema](docs/problemStatement.md#verified-schema)
